@@ -110,6 +110,7 @@ def build_docx(
     description: str = "",
     last_modified_by: str = "",
     filename: str = "sample.docx",
+    app_version: str | None = None,
 ) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     docx_path = directory / filename
@@ -130,10 +131,13 @@ def build_docx(
         f"{''.join(core_fields)}"
         "</cp:coreProperties>"
     )
+    app_fields = [f"<Application>{application}</Application>"]
+    if app_version is not None:
+        app_fields.append(f"<AppVersion>{app_version}</AppVersion>")
     app_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
-        f"<Application>{application}</Application>"
+        f"{''.join(app_fields)}"
         "</Properties>"
     )
     document_xml = (
@@ -868,6 +872,21 @@ class DocxMetadataScriptTests(unittest.TestCase):
             self.assertEqual(multi_payload["status"], "ERROR")
             self.assertEqual(multi_payload["files"][1]["status"], "ERROR")
             self.assertTrue(multi_payload["files"][1]["error"])
+
+    def test_empty_app_version_flagged_while_valid_or_omitted_passes(self) -> None:
+        for app_version in ("", "   "):
+            with self.subTest(expected="REVIEW", app_version=app_version), tempfile.TemporaryDirectory() as tmp:
+                docx_path = build_docx(Path(tmp), app_version=app_version)
+                result = run_check(docx_path)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("REVIEW docProps/app.xml [AppVersion] (empty-app-version)", result.stdout)
+
+        for app_version in ("16.0000", None):
+            with self.subTest(expected="PASS", app_version=app_version), tempfile.TemporaryDirectory() as tmp:
+                docx_path = build_docx(Path(tmp), app_version=app_version)
+                result = run_check(docx_path)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("PASS:", result.stdout)
 
 
 if __name__ == "__main__":

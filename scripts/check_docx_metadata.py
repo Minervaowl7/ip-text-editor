@@ -430,6 +430,9 @@ def scan_xml_part(
                     )
                     findings.add(Finding(safe_part, f"rel#{rel_label}", "relative-external-target"))
 
+        if lower_part == "docprops/app.xml" and field == "appversion" and not (element.text or "").strip():
+            findings.add(Finding(safe_part, "AppVersion", "empty-app-version"))
+
         if not (p_stack and field in PARAGRAPH_TEXT_TAGS_LOWER):
             attributes = {key.rsplit("}", 1)[-1].lower(): value for key, value in element.attrib.items()}
             values = [(field, element.text or ""), ("tail", element.tail or ""), *attributes.items()]
